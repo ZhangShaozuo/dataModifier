@@ -9,3 +9,6 @@ com.easytech.android.ew6/
 EW6_Test/
 __pycache__/
 *.pyc
+
+# Per-run backups and readback files
+/backups/
