@@ -1,0 +1,11 @@
+# Local game data and account files
+*.sav
+*.bak
+*.cfg
+*.apk
+*.zip
+cookieFile.txt
+com.easytech.android.ew6/
+EW6_Test/
+__pycache__/
+*.pyc
