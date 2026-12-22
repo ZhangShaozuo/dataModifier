@@ -1,6 +1,6 @@
 # dataModifier
 
-EW6 1.8.8 本地存档工具（MuMu 12.0），只需 Python 3。
+EW6 1.8.8 本地存档工具（MuMu Android 15），需要 Python 3（`python` 命令）。
 
 本地仓库：`C:\games\ew6\dataModifier`。以下命令在 **Windows CMD** 中执行，模拟器保持运行。
 
@@ -14,9 +14,9 @@ git pull
 modify.bat
 ```
 
-输入战役场数（例如 180），脚本自动连接 ADB、检查 Root、关闭游戏、备份、生成修改后的存档、写回并回读校验。执行成功后手动打开游戏。
+输入战役场数（例如 180），脚本自动连接 ADB、执行 adb root 并检查 Root、关闭游戏、备份、生成修改后的存档、写回并回读校验。执行成功后手动打开游戏。
 
-每次原始备份和输出放在仓库下 `backups\时间戳\`，不会覆盖上次备份。如写回或验证失败，脚本会尝试恢复原始文件并验证。默认端口 127.0.0.1:16384，如有变化修改 `modify.bat` 开头的 DEV。
+每次原始备份和输出放在仓库下 `backups\时间戳\`，不会覆盖上次备份。如写回或验证失败，脚本会尝试恢复原始文件并验证。默认端口 127.0.0.1:16416，如有变化修改 `modify.bat` 开头的 DEV。可在 `nx_main` 目录执行 `MuMuManager.exe info -v all` 查看实际 `adb_port`。
 
 以下是手动操作及恢复指令。
 
@@ -24,23 +24,20 @@ modify.bat
 
 ```cmd
 cd /d "C:\Program Files\Netease\MuMuPlayerGlobal-12.0\shell"
-adb connect 127.0.0.1:16384
+adb connect 127.0.0.1:16416
+adb -s 127.0.0.1:16416 root
+timeout /t 2 /nobreak >nul
+adb connect 127.0.0.1:16416
 adb devices -l
-adb -s 127.0.0.1:16384 shell id
+adb -s 127.0.0.1:16416 shell id
 ```
 
-返回 `uid=0(root)` 即可。如不是 Root：
-
-```cmd
-adb -s 127.0.0.1:16384 root
-adb connect 127.0.0.1:16384
-adb -s 127.0.0.1:16384 shell id
-```
+每次连接后执行 `adb root`，等待 adbd 重启并重新连接，确认返回 `uid=0(root)` 后继续。
 
 ## 2. 设置 CMD 变量
 
 ```cmd
-set "DEV=127.0.0.1:16384"
+set "DEV=127.0.0.1:16416"
 set "PKG=com.easytech.android.ew6"
 set "SAVEDIR=/data/data/%PKG%"
 set "WORK=C:\games\ew6\dataModifier"
@@ -61,7 +58,7 @@ adb -s %DEV% pull "%SAVEDIR%/headquarter.bak" "%WORK%\headquarter.bak"
 ## 4. 读取金币和勋章
 
 ```cmd
-py "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav"
+python "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav"
 ```
 
 - Money：金币；Medal：勋章。
@@ -73,7 +70,7 @@ py "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav"
 每场按 1600 金币、40 勋章计算。180 场增加 288000 金币、7200 勋章。
 
 ```cmd
-py "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav" --battles 180 --output "%WORK%\headquarter_180.sav"
+python "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav" --battles 180 --output "%WORK%\headquarter_180.sav"
 ```
 
 省略 `--output` 及其路径即可只预览，不写文件。重复操作时如果输出已存在，先将旧输出改名，再执行。修改场数时同步修改后续命令中的文件名。
@@ -93,7 +90,7 @@ adb -s %DEV% shell sync
 
 ```cmd
 adb -s %DEV% pull "%SAVEDIR%/headquarter.sav" "%WORK%\readback.sav"
-py "%WORK%\ew6_local_editor.py" "%WORK%\readback.sav"
+python "%WORK%\ew6_local_editor.py" "%WORK%\readback.sav"
 fc /b "%WORK%\headquarter_180.sav" "%WORK%\readback.sav"
 adb -s %DEV% shell rm /data/local/tmp/ew6_180.sav
 ```
