@@ -2,7 +2,7 @@
 setlocal EnableExtensions DisableDelayedExpansion
 
 set "ADB=C:\Program Files\Netease\MuMuPlayerGlobal-12.0\shell\adb.exe"
-set "DEV=127.0.0.1:16384"
+set "DEV=127.0.0.1:16416"
 set "PKG=com.easytech.android.ew6"
 set "SAVEDIR=/data/data/%PKG%"
 set "WORK=%~dp0"
@@ -16,23 +16,23 @@ if not exist "%EDITOR%" (
     echo ERROR: ew6_local_editor.py not found.
     exit /b 1
 )
-py --version >nul 2>&1
+python --version >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Python 3 or the py launcher is not available.
+    echo ERROR: Python 3 is not available via the python command.
     exit /b 1
 )
 
 :input
 set "BATTLES="
 set /p "BATTLES=Enter number of battles (e.g. 180): "
-py -c "import os,sys; s=os.environ.get('BATTLES',''); sys.exit(0 if s.isascii() and s.isdecimal() and 0 < int(s) <= 1342177 else 1)" >nul 2>&1
+python -c "import os,sys; s=os.environ.get('BATTLES',''); sys.exit(0 if s.isascii() and s.isdecimal() and 0 < int(s) <= 1342177 else 1)" >nul 2>&1
 if errorlevel 1 (
     echo Enter a positive integer not greater than 1342177.
     goto :input
 )
 
 set "STAMP="
-for /f "delims=" %%T in ('py -c "from datetime import datetime; print(datetime.now().isoformat(timespec='microseconds').replace(':','').replace('-','').replace('.','_').replace('T','_'))"') do set "STAMP=%%T"
+for /f "delims=" %%T in ('python -c "from datetime import datetime; print(datetime.now().isoformat(timespec='microseconds').replace(':','').replace('-','').replace('.','_').replace('T','_'))"') do set "STAMP=%%T"
 if not defined STAMP (
     echo ERROR: Could not generate backup directory name.
     exit /b 1
@@ -50,21 +50,19 @@ echo.
 echo [1/6] Connecting to %DEV% and checking root...
 "%ADB%" connect "%DEV%"
 if errorlevel 1 goto :fail
-"%ADB%" -s "%DEV%" shell id > "%BACKUP%\adb_id.txt" 2>&1
+"%ADB%" -s "%DEV%" root
 if errorlevel 1 goto :fail
-findstr /C:"uid=0(root)" "%BACKUP%\adb_id.txt" >nul
-if errorlevel 1 (
-    "%ADB%" -s "%DEV%" root
+rem adb root can restart adbd; reconnect and wait for it to become ready.
+for /l %%R in (1,1,5) do (
     timeout /t 2 /nobreak >nul
     "%ADB%" connect "%DEV%"
     "%ADB%" -s "%DEV%" shell id > "%BACKUP%\adb_id.txt" 2>&1
-    if errorlevel 1 goto :fail
     findstr /C:"uid=0(root)" "%BACKUP%\adb_id.txt" >nul
-    if errorlevel 1 (
-        echo ERROR: Root is not available.
-        goto :fail
-    )
+    if not errorlevel 1 goto :root_ready
 )
+echo ERROR: Root is not available after reconnecting.
+goto :fail
+:root_ready
 
 echo [2/6] Stopping game and backing up original saves...
 "%ADB%" -s "%DEV%" shell am force-stop "%PKG%"
@@ -73,11 +71,11 @@ if errorlevel 1 goto :fail
 if errorlevel 1 goto :fail
 "%ADB%" -s "%DEV%" pull "%SAVEDIR%/headquarter.bak" "%BACKUP%\headquarter.bak"
 if errorlevel 1 goto :fail
-py "%EDITOR%" "%BACKUP%\headquarter.bak" >nul
+python "%EDITOR%" "%BACKUP%\headquarter.bak" >nul
 if errorlevel 1 goto :fail
 
 echo [3/6] Creating and validating the modified save...
-py "%EDITOR%" "%BACKUP%\headquarter.sav" --battles "%BATTLES%" --output "%NEW%"
+python "%EDITOR%" "%BACKUP%\headquarter.sav" --battles "%BATTLES%" --output "%NEW%"
 if errorlevel 1 goto :fail
 if not exist "%NEW%" goto :fail
 
@@ -102,7 +100,7 @@ fc /b "%NEW%" "%BACKUP%\readback.sav" >nul
 if errorlevel 1 goto :rollback
 fc /b "%NEW%" "%BACKUP%\readback.bak" >nul
 if errorlevel 1 goto :rollback
-py "%EDITOR%" "%BACKUP%\readback.sav"
+python "%EDITOR%" "%BACKUP%\readback.sav"
 if errorlevel 1 goto :rollback
 
 echo [6/6] Complete.
