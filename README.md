@@ -24,7 +24,7 @@ git pull
 modify.bat items
 ```
 
-脚本先连接模拟器并备份存档，然后显示当前余额，依次输入三种资源的目标数量（不是增加量）。留空表示不修改，输入 0 表示设为 0。本工具的输入范围为 0–999。原来的 `modify.bat` 不带参数仍然按战役场数修改金币和勋章。
+脚本先连接模拟器并备份存档，然后显示当前余额，依次输入三种资源的增加量（不是最终数量）。例如当前战术手稿为 30，输入 100 后变为 130。留空或输入 0 表示不修改。增加后的余额不得超过本工具的上限 999，否则停止写入。原来的 `modify.bat` 不带参数仍然按战役场数修改金币和勋章。
 
 | 资源 | 道具 ID | Python 参数 |
 |---|---:|---|
@@ -43,7 +43,7 @@ python ew6_local_editor.py headquarter.sav --manuscript 100 --laurel 50 --silver
 python ew6_local_editor.py headquarter.sav --manuscript 100 --laurel 50 --silver 200 --output headquarter_items.sav
 ```
 
-第二条 Python 命令只预览，第三条生成新文件；只想改一种资源时仅传该参数即可。手动写回时参考第 6、7 步，将输入文件改为 `headquarter_items.sav`。
+上述命令分别增加 100 战术手稿、50 金质月桂叶、200 帝国银币。第二条 Python 命令只预览，第三条生成新文件；只想改一种资源时仅传该参数即可。手动写回时参考第 6、7 步，将输入文件改为 `headquarter_items.sav`。
 
 每次原始备份和输出放在仓库下 `backups\时间戳\`，不会覆盖上次备份。如写回或验证失败，脚本会尝试恢复原始文件并验证。默认端口 127.0.0.1:16416，如有变化修改 `modify.bat` 开头的 DEV。可在 `nx_main` 目录执行 `MuMuManager.exe info -v all` 查看实际 `adb_port`。
 
