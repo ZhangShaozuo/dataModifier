@@ -142,10 +142,26 @@ def show(corps, prefix=""):
         value = f"{get(items[item_id], 2, 0):,}" if item_id in items else "not present"
         print(f"{prefix}{name} ({item_id}): {value}")
 
-def edit(data, battles, item_counts=None):
-    item_counts = item_counts or {}
+def edit(data, battles, item_increments=None):
+    item_increments = item_increments or {}
     payload = unpack(data)
     corps = get(payload, 1, 2)
+    existing = item_records(corps)
+    item_counts = {}
+    for item_id, increase in item_increments.items():
+        if item_id not in ITEMS or not 0 <= increase <= ITEM_LIMIT:
+            raise ValueError(f"Invalid item ID or increase: {item_id} = {increase}")
+        if increase == 0:
+            continue
+        if item_id not in existing:
+            raise ValueError(f"Item {item_id} ({ITEMS[item_id]}) is not present in this save; "
+                             "obtain a valid item record in-game first")
+        current = get(existing[item_id], 2, 0)
+        target = current + increase
+        if target > ITEM_LIMIT:
+            raise ValueError(f"{ITEMS[item_id]} ({item_id}): {current} + {increase} = {target}, "
+                             f"which exceeds the tool limit of {ITEM_LIMIT}")
+        item_counts[item_id] = target
     money = get(corps, 4, 0) + battles * 1600
     medal = get(corps, 8, 0) + battles * 40
     if not (0 <= money <= 2147483647 and 0 <= medal <= 2147483647):
@@ -173,22 +189,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--battles", type=int, default=0, help="Calculate balance increase of 1600 money and 40 medals per battle")
-    parser.add_argument("--manuscript", type=int, help="Set tactical manuscript (212) balance, 0-999")
-    parser.add_argument("--laurel", type=int, help="Set gold laurel (213) balance, 0-999")
-    parser.add_argument("--silver", type=int, help="Set imperial silver (214) balance, 0-999")
+    parser.add_argument("--manuscript", type=int, help="Add to tactical manuscript (212) balance")
+    parser.add_argument("--laurel", type=int, help="Add to gold laurel (213) balance")
+    parser.add_argument("--silver", type=int, help="Add to imperial silver (214) balance")
     parser.add_argument("--output", type=Path, help="Write a separate edited local save; never overwrite the source")
     args = parser.parse_args()
     if args.battles < 0:
         parser.error("--battles must be nonnegative")
-    item_counts = {k: v for k, v in ((212, args.manuscript), (213, args.laurel),
+    item_increments = {k: v for k, v in ((212, args.manuscript), (213, args.laurel),
                                     (214, args.silver)) if v is not None}
-    if any(not 0 <= v <= ITEM_LIMIT for v in item_counts.values()):
-        parser.error("Item balance must be between 0 and 999")
+    if any(not 0 <= v <= ITEM_LIMIT for v in item_increments.values()):
+        parser.error("Item increase must be between 0 and 999")
     data = args.source.read_bytes()
     show(get(unpack(data), 1, 2))
     print("Original checksum: OK")
-    if args.battles or args.output or item_counts:
-        result = edit(data, args.battles, item_counts)
+    if args.battles or args.output or item_increments:
+        try:
+            result = edit(data, args.battles, item_increments)
+        except ValueError as exc:
+            parser.error(str(exc))
         print("\nCalculated new values:")
         show(get(unpack(result), 1, 2))
         print("Output checksum and unchanged fields: OK")
