@@ -91,16 +91,17 @@ echo.
 echo Current balances:
 python "%EDITOR%" "%BACKUP%\headquarter.sav"
 if errorlevel 1 goto :fail
-echo Enter target balances 0-999. Leave blank to keep the original value.
+echo Enter amounts to ADD, not final balances. Leave blank or enter 0 to keep the original value.
+echo The resulting balance must not exceed 999.
 set "MANUSCRIPT="
 set "LAUREL="
 set "SILVER="
-set /p "MANUSCRIPT=Tactical manuscript (212): "
-set /p "LAUREL=Gold laurel (213): "
-set /p "SILVER=Imperial silver (214): "
+set /p "MANUSCRIPT=Tactical manuscript (212) +: "
+set /p "LAUREL=Gold laurel (213) +: "
+set /p "SILVER=Imperial silver (214) +: "
 python -c "import os,sys; a=[os.environ.get(k,'') for k in ('MANUSCRIPT','LAUREL','SILVER')]; sys.exit(0 if any(a) and all(not x or (x.isascii() and x.isdecimal() and int(x)<=999) for x in a) else 1)" >nul 2>&1
 if errorlevel 1 (
-    echo Enter at least one integer from 0 to 999, or leave individual values blank.
+    echo Enter at least one increase from 0 to 999, or leave individual values blank.
     goto :item_input
 )
 set "EDIT_ARGS="
