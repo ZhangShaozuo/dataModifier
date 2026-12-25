@@ -7,6 +7,12 @@ set "PKG=com.easytech.android.ew6"
 set "SAVEDIR=/data/data/%PKG%"
 set "WORK=%~dp0"
 set "EDITOR=%WORK%ew6_local_editor.py"
+set "MODE=battles"
+if /i "%~1"=="items" set "MODE=items"
+if not "%~1"=="" if /i not "%~1"=="items" (
+    echo Usage: modify.bat [items]
+    exit /b 1
+)
 
 if not exist "%ADB%" (
     echo ERROR: adb.exe not found: "%ADB%"
@@ -23,6 +29,7 @@ if errorlevel 1 (
 )
 
 :input
+if "%MODE%"=="items" goto :backup_setup
 set "BATTLES="
 set /p "BATTLES=Enter number of battles (e.g. 180): "
 python -c "import os,sys; s=os.environ.get('BATTLES',''); sys.exit(0 if s.isascii() and s.isdecimal() and 0 < int(s) <= 1342177 else 1)" >nul 2>&1
@@ -31,6 +38,7 @@ if errorlevel 1 (
     goto :input
 )
 
+:backup_setup
 set "STAMP="
 for /f "delims=" %%T in ('python -c "from datetime import datetime; print(datetime.now().isoformat(timespec='microseconds').replace(':','').replace('-','').replace('.','_').replace('T','_'))"') do set "STAMP=%%T"
 if not defined STAMP (
@@ -74,8 +82,35 @@ if errorlevel 1 goto :fail
 python "%EDITOR%" "%BACKUP%\headquarter.bak" >nul
 if errorlevel 1 goto :fail
 
+if "%MODE%"=="items" goto :item_input
+set "EDIT_ARGS=--battles %BATTLES%"
+goto :create
+
+:item_input
+echo.
+echo Current balances:
+python "%EDITOR%" "%BACKUP%\headquarter.sav"
+if errorlevel 1 goto :fail
+echo Enter target balances 0-999. Leave blank to keep the original value.
+set "MANUSCRIPT="
+set "LAUREL="
+set "SILVER="
+set /p "MANUSCRIPT=Tactical manuscript (212): "
+set /p "LAUREL=Gold laurel (213): "
+set /p "SILVER=Imperial silver (214): "
+python -c "import os,sys; a=[os.environ.get(k,'') for k in ('MANUSCRIPT','LAUREL','SILVER')]; sys.exit(0 if any(a) and all(not x or (x.isascii() and x.isdecimal() and int(x)<=999) for x in a) else 1)" >nul 2>&1
+if errorlevel 1 (
+    echo Enter at least one integer from 0 to 999, or leave individual values blank.
+    goto :item_input
+)
+set "EDIT_ARGS="
+if defined MANUSCRIPT set "EDIT_ARGS=%EDIT_ARGS% --manuscript %MANUSCRIPT%"
+if defined LAUREL set "EDIT_ARGS=%EDIT_ARGS% --laurel %LAUREL%"
+if defined SILVER set "EDIT_ARGS=%EDIT_ARGS% --silver %SILVER%"
+
+:create
 echo [3/6] Creating and validating the modified save...
-python "%EDITOR%" "%BACKUP%\headquarter.sav" --battles "%BATTLES%" --output "%NEW%"
+python "%EDITOR%" "%BACKUP%\headquarter.sav" %EDIT_ARGS% --output "%NEW%"
 if errorlevel 1 goto :fail
 if not exist "%NEW%" goto :fail
 
