@@ -6,6 +6,8 @@ import struct
 from pathlib import Path
 
 MAGIC = b"YSAE\x01\x00\x00\x00"
+ITEMS = {212: "Tactical manuscript", 213: "Gold laurel", 214: "Imperial silver"}
+ITEM_LIMIT = 999
 
 def varint(buf, start):
     value = 0
@@ -87,24 +89,81 @@ def unpack(data):
 def pack(payload):
     return MAGIC + struct.pack("<I", len(payload)) + digest(payload) + payload
 
+def item_records(corps):
+    """Return existing records for these three IDs; do not invent missing records."""
+    items = {}
+    for k, w, value, _ in fields(corps):
+        if (k, w) != (22, 2):
+            continue
+        item_id = get(value, 1, 0)
+        if item_id not in ITEMS:
+            continue
+        if item_id in items:
+            raise ValueError(f"Duplicate item record: {item_id}")
+        get(value, 2, 0)
+        items[item_id] = value
+    return items
+
+def set_item_counts(corps, counts):
+    existing = item_records(corps)
+    for item_id, count in counts.items():
+        if item_id not in ITEMS or not 0 <= count <= ITEM_LIMIT:
+            raise ValueError(f"Invalid item ID or balance: {item_id} = {count}")
+        if item_id not in existing:
+            raise ValueError(f"Item {item_id} ({ITEMS[item_id]}) is not present in this save; "
+                             "obtain a valid item record in-game first")
+    parts = []
+    for k, w, value, raw in fields(corps):
+        if (k, w) == (22, 2) and get(value, 1, 0) in counts:
+            new_value = replace(value, 2, 0, counts[get(value, 1, 0)])
+            parts.append(encode_varint(22 * 8 + 2) + encode_varint(len(new_value)) + new_value)
+        else:
+            parts.append(raw)
+    return b"".join(parts)
+
+def protected_corps_fields(corps, changed_items, change_currency):
+    """Omit only explicitly edited balances, retaining item IDs, status, and all other fields."""
+    result = []
+    for k, w, value, raw in fields(corps):
+        if change_currency and (k, w) in ((4, 0), (8, 0)):
+            continue
+        if (k, w) == (22, 2) and get(value, 1, 0) in changed_items:
+            result.append((k, w, tuple(r for ik, iw, _, r in fields(value)
+                                       if (ik, iw) != (2, 0))))
+        else:
+            result.append((k, w, raw))
+    return result
+
 def show(corps, prefix=""):
     for name, field in [("Money", 4), ("Medal", 8), ("costMoney", 6), ("costMedal", 7)]:
         print(f"{prefix}{name}: {get(corps, field, 0):,}")
+    items = item_records(corps)
+    for item_id, name in ITEMS.items():
+        value = f"{get(items[item_id], 2, 0):,}" if item_id in items else "not present"
+        print(f"{prefix}{name} ({item_id}): {value}")
 
-def edit(data, battles):
+def edit(data, battles, item_counts=None):
+    item_counts = item_counts or {}
     payload = unpack(data)
     corps = get(payload, 1, 2)
     money = get(corps, 4, 0) + battles * 1600
     medal = get(corps, 8, 0) + battles * 40
     if not (0 <= money <= 2147483647 and 0 <= medal <= 2147483647):
         raise ValueError("Balance would exceed a signed 32-bit integer")
-    new_corps = replace(replace(corps, 4, 0, money), 8, 0, medal)
+    new_corps = replace(replace(corps, 4, 0, money), 8, 0, medal) if battles else corps
+    if item_counts:
+        new_corps = set_item_counts(new_corps, item_counts)
     result = pack(replace(payload, 1, 2, new_corps))
     check_payload = unpack(result)
     check_corps = get(check_payload, 1, 2)
     if (get(check_corps, 4, 0), get(check_corps, 8, 0)) != (money, medal):
         raise ValueError("Post-write balance verification failed")
-    if [v for v in fields(corps) if v[0] not in (4, 8)] != [v for v in fields(check_corps) if v[0] not in (4, 8)]:
+    actual_items = item_records(check_corps)
+    for item_id, count in item_counts.items():
+        if get(actual_items[item_id], 2, 0) != count:
+            raise ValueError(f"Post-write item balance verification failed: {item_id}")
+    if protected_corps_fields(corps, item_counts, bool(battles)) != protected_corps_fields(
+            check_corps, item_counts, bool(battles)):
         raise ValueError("Unexpected player data change")
     if [v for v in fields(payload) if v[0] != 1] != [v for v in fields(check_payload) if v[0] != 1]:
         raise ValueError("Unexpected headquarters data change")
@@ -114,15 +173,22 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--battles", type=int, default=0, help="Calculate balance increase of 1600 money and 40 medals per battle")
+    parser.add_argument("--manuscript", type=int, help="Set tactical manuscript (212) balance, 0-999")
+    parser.add_argument("--laurel", type=int, help="Set gold laurel (213) balance, 0-999")
+    parser.add_argument("--silver", type=int, help="Set imperial silver (214) balance, 0-999")
     parser.add_argument("--output", type=Path, help="Write a separate edited local save; never overwrite the source")
     args = parser.parse_args()
     if args.battles < 0:
         parser.error("--battles must be nonnegative")
+    item_counts = {k: v for k, v in ((212, args.manuscript), (213, args.laurel),
+                                    (214, args.silver)) if v is not None}
+    if any(not 0 <= v <= ITEM_LIMIT for v in item_counts.values()):
+        parser.error("Item balance must be between 0 and 999")
     data = args.source.read_bytes()
     show(get(unpack(data), 1, 2))
     print("Original checksum: OK")
-    if args.battles or args.output:
-        result = edit(data, args.battles)
+    if args.battles or args.output or item_counts:
+        result = edit(data, args.battles, item_counts)
         print("\nCalculated new values:")
         show(get(unpack(result), 1, 2))
         print("Output checksum and unchanged fields: OK")
