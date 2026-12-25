@@ -16,6 +16,35 @@ modify.bat
 
 输入战役场数（例如 180），脚本自动连接 ADB、执行 adb root 并检查 Root、关闭游戏、备份、生成修改后的存档、写回并回读校验。执行成功后手动打开游戏。
 
+## 修改战术手稿、金质月桂叶、帝国银币
+
+```cmd
+cd /d C:\games\ew6\dataModifier
+git pull
+modify.bat items
+```
+
+脚本先连接模拟器并备份存档，然后显示当前余额，依次输入三种资源的目标数量（不是增加量）。留空表示不修改，输入 0 表示设为 0。本工具的输入范围为 0–999。原来的 `modify.bat` 不带参数仍然按战役场数修改金币和勋章。
+
+| 资源 | 道具 ID | Python 参数 |
+|---|---:|---|
+| 战术手稿 | 212 | `--manuscript` |
+| 金质月桂叶 | 213 | `--laurel` |
+| 帝国银币 | 214 | `--silver` |
+
+资源与金币、勋章位于同一个 `headquarter.sav`（`CorpsArgs.Items`，字段 22）。只修改对应道具的 `count`，不修改 `status`、关卡进度、购买记录及其他道具。如果目标道具显示 not present，脚本不会凭空创建道具记录；先在游戏中获得该资源再修改。
+
+### 手动修改（已导出存档）
+
+```cmd
+cd /d C:\games\ew6\dataModifier
+python ew6_local_editor.py headquarter.sav
+python ew6_local_editor.py headquarter.sav --manuscript 100 --laurel 50 --silver 200
+python ew6_local_editor.py headquarter.sav --manuscript 100 --laurel 50 --silver 200 --output headquarter_items.sav
+```
+
+第二条 Python 命令只预览，第三条生成新文件；只想改一种资源时仅传该参数即可。手动写回时参考第 6、7 步，将输入文件改为 `headquarter_items.sav`。
+
 每次原始备份和输出放在仓库下 `backups\时间戳\`，不会覆盖上次备份。如写回或验证失败，脚本会尝试恢复原始文件并验证。默认端口 127.0.0.1:16416，如有变化修改 `modify.bat` 开头的 DEV。可在 `nx_main` 目录执行 `MuMuManager.exe info -v all` 查看实际 `adb_port`。
 
 以下是手动操作及恢复指令。
@@ -63,6 +92,7 @@ python "%WORK%\ew6_local_editor.py" "%WORK%\headquarter.sav"
 
 - Money：金币；Medal：勋章。
 - costMoney、costMedal：累计消耗。
+- Tactical manuscript (212)、Gold laurel (213)、Imperial silver (214)：三种资源余额；not present 表示存档中未找到对应记录。
 - Original checksum: OK：本地校验通过。
 
 ## 5. 生成修改后的存档
@@ -115,4 +145,4 @@ adb -s %DEV% shell rm /data/local/tmp/ew6_restore.sav /data/local/tmp/ew6_restor
 git -C "C:\games\ew6\dataModifier" pull
 ```
 
-本地余额修改已在 MuMu 实测生效；不修改关卡、购买记录及累计消耗，不处理云端校验。存档文件已加入 .gitignore，不随 Git 提交。
+金币、勋章的本地余额修改已在 MuMu 实测生效。三种资源编辑以反编译的存档协议及构造存档测试验证，尚未在实际 MuMu 实例验证。不修改关卡、购买记录及累计消耗，不处理云端校验。存档文件已加入 .gitignore，不随 Git 提交。
